@@ -1,7 +1,7 @@
 import express from 'express'
 
 import myRestaurantController from '../controllers/myRestaurantController'
-import upload from '../middlewares/multer'
+import { uploadRestaurantImage } from '../middlewares/multer'
 import { jwtCheck, jwtParse } from '../middlewares/auth'
 import { validateMyRestaurantRequest } from '../middlewares/validation'
 
@@ -27,14 +27,14 @@ router
   .post(
     jwtCheck,
     jwtParse,
-    upload.single('imageFile'),
+    uploadRestaurantImage,
     validateMyRestaurantRequest,
     myRestaurantController.createMyRestaurant,
   )
   .put(
     jwtCheck,
     jwtParse,
-    upload.single('imageFile'),
+    uploadRestaurantImage,
     validateMyRestaurantRequest,
     myRestaurantController.updateMyRestaurant,
   )

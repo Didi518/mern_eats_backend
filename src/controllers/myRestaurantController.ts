@@ -3,12 +3,57 @@ import mongoose from 'mongoose'
 
 import Restaurant from '../models/restaurant'
 import Order from '../models/orderSchema'
-import uploadImage from '../services/uploadImage'
+import uploadImage, {
+  deleteImage,
+  type UploadedImage,
+} from '../services/uploadImage'
 
 type MenuItemData = {
   _id?: mongoose.Types.ObjectId
   name: string
   price: number
+}
+
+const isDuplicateKeyError = (error: unknown): boolean => {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 11000
+  )
+}
+
+const cleanupImage = async (publicId: string): Promise<void> => {
+  try {
+    await deleteImage(publicId)
+
+    console.log(`Image Cloudinary nettoyée : ${publicId}`)
+  } catch (error) {
+    console.error(`Echec du nettoyage Cloudinary : ${publicId}`, error)
+  }
+}
+
+const rollbackUploadedImage = async (
+  image: UploadedImage | undefined,
+  error: unknown,
+): Promise<void> => {
+  if (!image) return
+
+  const isConfirmedFailure =
+    error instanceof mongoose.Error.ValidationError ||
+    error instanceof mongoose.Error.VersionError ||
+    error instanceof mongoose.Error.DocumentNotFoundError ||
+    isDuplicateKeyError(error)
+
+  if (isConfirmedFailure) {
+    await cleanupImage(image.imagePublicId)
+    return
+  }
+
+  console.warn(
+    'Etat de la sauvegarde MongoDB incertain. Image conservée pour vérification :',
+    image.imagePublicId,
+  )
 }
 
 const normalizeMenuItems = (
@@ -92,6 +137,9 @@ const getMyRestaurant = async (req: Request, res: Response) => {
 }
 
 const createMyRestaurant = async (req: Request, res: Response) => {
+  let uploadedImage: UploadedImage | undefined
+  let saved = false
+
   try {
     const existingRestaurant = await Restaurant.findOne({
       user: req.userId,
@@ -117,7 +165,7 @@ const createMyRestaurant = async (req: Request, res: Response) => {
       })
     }
 
-    const imageUrl = await uploadImage(req.file)
+    uploadedImage = await uploadImage(req.file)
 
     const restaurant = new Restaurant({
       user: req.userId,
@@ -128,20 +176,21 @@ const createMyRestaurant = async (req: Request, res: Response) => {
       estimatedDeliveryTime: req.body.estimatedDeliveryTime,
       cuisines: req.body.cuisines,
       menuItems,
-      imageUrl,
+      imageUrl: uploadedImage.imageUrl,
+      imagePublicId: uploadedImage.imagePublicId,
       lastUpdated: new Date(),
     })
 
     await restaurant.save()
+    saved = true
 
     return res.status(201).send(restaurant)
   } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      error.code === 11000
-    ) {
+    if (!saved) {
+      await rollbackUploadedImage(uploadedImage, error)
+    }
+
+    if (isDuplicateKeyError(error)) {
       return res.status(409).json({
         message: "Restaurant de l'utilisateur déjà enregistré",
       })
@@ -156,6 +205,9 @@ const createMyRestaurant = async (req: Request, res: Response) => {
 }
 
 const updateMyRestaurant = async (req: Request, res: Response) => {
+  let uploadedImage: UploadedImage | undefined
+  let saved = false
+
   try {
     const restaurant = await Restaurant.findOne({
       user: req.userId,
@@ -179,6 +231,8 @@ const updateMyRestaurant = async (req: Request, res: Response) => {
       })
     }
 
+    const previousImagePublicId = restaurant.imagePublicId
+
     restaurant.restaurantName = req.body.restaurantName
     restaurant.city = req.body.city
     restaurant.country = req.body.country
@@ -191,14 +245,36 @@ const updateMyRestaurant = async (req: Request, res: Response) => {
     restaurant.lastUpdated = new Date()
 
     if (req.file) {
-      const imageUrl = await uploadImage(req.file)
-      restaurant.imageUrl = imageUrl
+      uploadedImage = await uploadImage(req.file)
+
+      restaurant.imageUrl = uploadedImage.imageUrl
+      restaurant.imagePublicId = uploadedImage.imagePublicId
     }
 
     await restaurant.save()
+    saved = true
+
+    if (
+      uploadedImage &&
+      previousImagePublicId &&
+      previousImagePublicId !== uploadedImage.imagePublicId
+    ) {
+      await cleanupImage(previousImagePublicId)
+    }
 
     return res.status(200).send(restaurant)
   } catch (error) {
+    if (!saved) {
+      await rollbackUploadedImage(uploadedImage, error)
+    }
+
+    if (error instanceof mongoose.Error.VersionError) {
+      return res.status(409).json({
+        message:
+          'Le restaurant a été modifié entre-temps. Veuillez actualiser vos données.',
+      })
+    }
+
     console.error(error)
 
     return res.status(500).json({

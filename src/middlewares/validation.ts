@@ -1,73 +1,130 @@
-import { NextFunction, Request, Response } from "express";
-import { body, param, validationResult } from "express-validator";
+import { NextFunction, Request, Response } from 'express'
+import { body, param, validationResult } from 'express-validator'
 
-const handleValidationError = async (
+const handleValidationError = (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ) => {
-  const errors = validationResult(req);
+  const errors = validationResult(req)
 
   if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
+    return res.status(400).json({
+      message: 'Données invalides',
+      errors: errors.array().map((error) => ({
+        message: error.msg,
+        field: error.type === 'field' ? error.path : undefined,
+      })),
+    })
   }
 
-  next();
-};
+  next()
+}
+
+const isValidInteger = (value: unknown, min: number): boolean => {
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return false
+  }
+
+  if (!/^\d+$/.test(String(value))) {
+    return false
+  }
+
+  const number = Number(value)
+
+  return Number.isSafeInteger(number) && number >= min
+}
+
+const requiredText = (field: string, label: string, maxLength = 100) =>
+  body(field)
+    .isString()
+    .withMessage(`${label} doit être une chaîne de caractères`)
+    .bail()
+    .trim()
+    .notEmpty()
+    .withMessage(`${label} est obligatoire`)
+    .bail()
+    .isLength({ max: maxLength })
+    .withMessage(`${label} : ${maxLength} caractères maximum`)
 
 export const validateMyUserRequest = [
-  body("name").isString().notEmpty().withMessage("Le nom est requis"),
-  body("addressLine1")
-    .isString()
-    .notEmpty()
-    .withMessage("L'adresse est requise"),
-  body("city").isString().notEmpty().withMessage("La ville est requise"),
-  body("country").isString().notEmpty().withMessage("Le pays est requis"),
+  requiredText('name', 'Le nom'),
+  requiredText('addressLine1', "L'adresse", 200),
+  requiredText('city', 'La ville'),
+  requiredText('country', 'Le pays'),
+  requiredText('zipCode', 'Le code postal', 20),
+
   handleValidationError,
-];
+]
 
 export const validateMyRestaurantRequest = [
-  body("restaurantName")
-    .notEmpty()
-    .withMessage("Le nom du restaurant est requis"),
-  body("city").notEmpty().withMessage("La ville du restaurant est requis"),
-  body("country").notEmpty().withMessage("Le pays du restaurant est requis"),
-  body("deliveryPrice")
-    .isFloat({ min: 0 })
-    .withMessage("Le prix de la livraison doit être un nombre positif"),
-  body("estimatedDeliveryTime")
-    .isInt({ min: 0 })
+  requiredText('restaurantName', 'Le nom du restaurant'),
+  requiredText('city', 'La ville'),
+  requiredText('country', 'Le pays'),
+
+  body('deliveryPrice')
+    .custom((value) => isValidInteger(value, 0))
+    .withMessage('Le prix de livraison doit être un entier positif ou nul')
+    .bail()
+    .toInt(),
+
+  body('estimatedDeliveryTime')
+    .custom((value) => isValidInteger(value, 1))
     .withMessage(
-      "L'estimation du temps de livraison doit être un entier positif"
-    ),
-  body("cuisines")
-    .isArray()
-    .withMessage("Le type de nourritures doit être un tableau")
-    .not()
-    .isEmpty()
-    .withMessage("Le tableau des types de nourritures ne peut pas être vide"),
-  body("menuItems")
-    .isArray()
-    .withMessage("Les menus du restaurant doivent être un tableau"),
-  body("menuItems.*.name").notEmpty().withMessage("Le nom du menu est requis"),
-  body("menuItems.*.price")
-    .isFloat({ min: 0 })
-    .withMessage("Le prix du menu est requis et doit être un nombre positif"),
+      'Le délai de livraison doit être un entier strictement positif',
+    )
+    .bail()
+    .toInt(),
+
+  body('cuisines')
+    .isArray({ min: 1, max: 30 })
+    .withMessage('Sélectionnez entre 1 et 30 types de cuisine'),
+
+  requiredText('cuisines.*', 'Le type de cuisine'),
+
+  body('menuItems')
+    .isArray({ min: 1, max: 100 })
+    .withMessage('Le restaurant doit proposer entre 1 et 100 plats'),
+
+  body('menuItems.*')
+    .isObject({ strict: true })
+    .withMessage('Le format du plat est invalide'),
+
+  requiredText('menuItems.*.name', 'Le nom du plat'),
+
+  body('menuItems.*.price')
+    .custom((value) => isValidInteger(value, 1))
+    .withMessage('Le prix du plat doit être un entier strictement positif')
+    .bail()
+    .toInt(),
+
+  body('menuItems.*._id')
+    .optional()
+    .isString()
+    .bail()
+    .matches(/^[a-f\d]{24}$/i)
+    .withMessage('Identifiant du plat invalide'),
+
   handleValidationError,
-];
+]
 
 export const validateSearchRestaurantRequest = [
-  param("city")
+  param('city')
     .isString()
+    .bail()
     .trim()
-    .notEmpty()
-    .withMessage("Le paramètre de la ville est requis"),
-];
+    .isLength({ min: 1, max: 100 })
+    .withMessage('Le paramètre de la ville est invalide'),
+
+  handleValidationError,
+]
 
 export const validateGetRestaurantRequest = [
-  param("restaurantId")
+  param('restaurantId')
     .isString()
-    .trim()
-    .notEmpty()
-    .withMessage("Le paramètre de l'identifiant du restaurant est requis"),
-];
+    .bail()
+    .matches(/^[a-f\d]{24}$/i)
+    .withMessage('Identifiant du restaurant invalide'),
+
+  handleValidationError,
+]
