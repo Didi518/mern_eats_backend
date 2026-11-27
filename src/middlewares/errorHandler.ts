@@ -1,24 +1,39 @@
-import { NextFunction, Request, Response } from "express";
+import { NextFunction, Request, Response } from 'express'
 
-import { logEvents } from "../utils/logger";
+import { logEvents } from '../utils/logger'
+
+type HttpError = Error & {
+  status?: number
+  statusCode?: number
+}
 
 const errorHandler = (
-  err: Error,
+  err: HttpError,
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ) => {
   logEvents(
-    `${err.name}: ${err.message}\t${req.method}\t${req.url}\t${req.headers.origin}`,
-    "errLog.log"
-  );
-  console.log(err.stack);
+    `${err.name}: ${err.message}\t${req.method}\t${req.path}\t${req.headers.origin}`,
+    'errLog.log',
+  )
 
-  const status = res.statusCode ? res.statusCode : 500;
+  console.error(err.stack)
 
-  res.status(status);
+  if (res.headersSent) {
+    return next(err)
+  }
 
-  res.json({ message: err.message });
-};
+  const errorStatus = err.status ?? err.statusCode ?? res.statusCode
 
-export default errorHandler;
+  const status =
+    Number.isInteger(errorStatus) && errorStatus >= 400 && errorStatus <= 599
+      ? errorStatus
+      : 500
+
+  return res.status(status).json({
+    message: status >= 500 ? 'Une erreur interne est survenue' : err.message,
+  })
+}
+
+export default errorHandler

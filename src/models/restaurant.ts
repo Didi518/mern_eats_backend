@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import mongoose from 'mongoose'
 
 export const menuItemsSchema = new mongoose.Schema({
   _id: {
@@ -13,13 +13,17 @@ export const menuItemsSchema = new mongoose.Schema({
   price: {
     type: Number,
     required: true,
+    min: 1,
+    validate: Number.isSafeInteger,
   },
-});
+})
 
 const restaurantSchema = new mongoose.Schema({
   user: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
+    ref: 'User',
+    required: true,
+    unique: true,
   },
   restaurantName: {
     type: String,
@@ -36,10 +40,14 @@ const restaurantSchema = new mongoose.Schema({
   deliveryPrice: {
     type: Number,
     required: true,
+    min: 0,
+    validate: Number.isSafeInteger,
   },
   estimatedDeliveryTime: {
     type: Number,
     required: true,
+    min: 1,
+    validate: Number.isSafeInteger,
   },
   cuisines: [
     {
@@ -56,8 +64,8 @@ const restaurantSchema = new mongoose.Schema({
     type: Date,
     required: true,
   },
-});
+})
 
-const Restaurant = mongoose.model("Restaurant", restaurantSchema);
+const Restaurant = mongoose.model('Restaurant', restaurantSchema)
 
-export default Restaurant;
+export default Restaurant

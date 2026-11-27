@@ -1,19 +1,21 @@
-import express from "express";
+import express from 'express'
 
-import { jwtCheck, jwtParse } from "../middlewares/auth";
-import orderController from "../controllers/orderController";
+import { jwtCheck, jwtParse } from '../middlewares/auth'
+import orderController from '../controllers/orderController'
 
-const router = express.Router();
+const router = express.Router()
 
-router.get("/", jwtCheck, jwtParse, orderController.getMyOrders);
+router.get('/', jwtCheck, jwtParse, orderController.getMyOrders)
+
+router.get('/:orderId', jwtCheck, jwtParse, orderController.getMyOrderById)
 
 router.post(
-  "/checkout/create-checkout-session",
+  '/checkout/create-checkout-session',
   jwtCheck,
   jwtParse,
-  orderController.createCheckoutSession
-);
+  orderController.createCheckoutSession,
+)
 
-router.post("/checkout/webhook", orderController.stripeWebhookHandler);
+router.post('/checkout/webhook', orderController.stripeWebhookHandler)
 
-export default router;
+export default router

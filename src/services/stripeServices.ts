@@ -1,65 +1,68 @@
-import Stripe from "stripe";
+import Stripe from 'stripe'
 
-import { CheckoutSessionRequest, MenuItemType } from "../types/types";
+const STRIPE_API_KEY = process.env.STRIPE_API_KEY
+const FRONTEND_URL = process.env.FRONTEND_URL
 
-const STRIPE = new Stripe(process.env.STRIPE_API_KEY as string);
-const FRONTEND_URL = process.env.FRONTEND_URL as string;
+if (!STRIPE_API_KEY || !FRONTEND_URL) {
+  throw new Error('Configuration Stripe manquante')
+}
+
+const STRIPE = new Stripe(STRIPE_API_KEY)
+type PricedCartItem = {
+  menuItemId: string
+  name: string
+  quantity: number
+  price: number
+}
 
 const createLineItems = (
-  checkoutSessionRequest: CheckoutSessionRequest,
-  menuItems: MenuItemType[]
-) => {
-  const lineItems = checkoutSessionRequest.cartItems.map((cartItem) => {
-    const menuItem = menuItems.find(
-      (item) => item._id.toString() === cartItem.menuItemId.toString()
-    );
-
-    if (!menuItem) {
-      throw new Error(`Elément du menu introuvable: ${cartItem.menuItemId}`);
-    }
-
-    const line_item: Stripe.Checkout.SessionCreateParams.LineItem = {
-      price_data: {
-        currency: "eur",
-        unit_amount: menuItem.price,
-        product_data: { name: menuItem.name },
+  cartItems: PricedCartItem[],
+): Stripe.Checkout.SessionCreateParams.LineItem[] => {
+  return cartItems.map((cartItem) => ({
+    price_data: {
+      currency: 'eur',
+      unit_amount: cartItem.price,
+      product_data: {
+        name: cartItem.name,
       },
-      quantity: parseInt(cartItem.quantity),
-    };
-
-    return line_item;
-  });
-
-  return lineItems;
-};
+    },
+    quantity: cartItem.quantity,
+  }))
+}
 
 const createSession = async (
   lineItems: Stripe.Checkout.SessionCreateParams.LineItem[],
   orderId: string,
   deliveryPrice: number,
-  restaurantId: string
+  restaurantId: string,
 ) => {
-  const sessionData = await STRIPE.checkout.sessions.create({
-    line_items: lineItems,
-    shipping_options: [
-      {
-        shipping_rate_data: {
-          display_name: "livraison",
-          type: "fixed_amount",
-          fixed_amount: { amount: deliveryPrice, currency: "eur" },
+  const sessionData = await STRIPE.checkout.sessions.create(
+    {
+      line_items: lineItems,
+      shipping_options: [
+        {
+          shipping_rate_data: {
+            display_name: 'livraison',
+            type: 'fixed_amount',
+            fixed_amount: { amount: deliveryPrice, currency: 'eur' },
+          },
         },
+      ],
+      mode: 'payment',
+      payment_method_types: ['card'],
+      metadata: {
+        orderId,
+        restaurantId,
       },
-    ],
-    mode: "payment",
-    metadata: {
-      orderId,
-      restaurantId,
+      success_url: `${FRONTEND_URL}/commande-statut?succes=true&orderId=${orderId}`,
+      cancel_url: `${FRONTEND_URL}/detail/${restaurantId}?annule=true`,
     },
-    success_url: `${FRONTEND_URL}/commande-statut?succes=true`,
-    cancel_url: `${FRONTEND_URL}/detail/${restaurantId}?annule=true`,
-  });
+    {
+      idempotencyKey: `checkout-${orderId}`,
+    },
+  )
 
-  return sessionData;
-};
+  return sessionData
+}
 
-export default { createLineItems, createSession };
+export default { createLineItems, createSession }

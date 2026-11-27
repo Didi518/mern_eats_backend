@@ -1,41 +1,42 @@
-import express from "express";
+import express from 'express'
 
-import myRestaurantController from "../controllers/myRestaurantController";
-import upload from "../middlewares/multer";
-import { jwtCheck, jwtParse } from "../middlewares/auth";
-import { validateMyRestaurantRequest } from "../middlewares/validation";
+import myRestaurantController from '../controllers/myRestaurantController'
+import upload from '../middlewares/multer'
+import { jwtCheck, jwtParse } from '../middlewares/auth'
+import { validateMyRestaurantRequest } from '../middlewares/validation'
 
-const router = express.Router();
+const router = express.Router()
 
 router.get(
-  "/order",
+  '/order',
   jwtCheck,
   jwtParse,
-  myRestaurantController.getMyRestaurantOrders
-);
+  myRestaurantController.getMyRestaurantOrders,
+)
 
 router.patch(
-  "/order/:orderId/status",
+  '/order/:orderId/status',
   jwtCheck,
   jwtParse,
-  myRestaurantController.updateOrderStatus
-);
+  myRestaurantController.updateOrderStatus,
+)
 
 router
-  .route("/")
+  .route('/')
   .get(jwtCheck, jwtParse, myRestaurantController.getMyRestaurant)
   .post(
-    upload.single("imageFile"),
-    validateMyRestaurantRequest,
     jwtCheck,
     jwtParse,
-    myRestaurantController.createMyRestaurant
+    upload.single('imageFile'),
+    validateMyRestaurantRequest,
+    myRestaurantController.createMyRestaurant,
   )
   .put(
-    upload.single("imageFile"),
-    validateMyRestaurantRequest,
     jwtCheck,
     jwtParse,
-    myRestaurantController.updateMyRestaurant
-  );
-export default router;
+    upload.single('imageFile'),
+    validateMyRestaurantRequest,
+    myRestaurantController.updateMyRestaurant,
+  )
+
+export default router

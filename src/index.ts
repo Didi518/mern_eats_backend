@@ -1,57 +1,78 @@
-import express, { Request, Response } from "express";
-import cors from "cors";
-import mongoose from "mongoose";
-import "dotenv/config";
+import 'dotenv/config'
+import express, { Request, Response } from 'express'
+import cors from 'cors'
+import mongoose from 'mongoose'
 
-import connectDatabse from "./config/database";
-import corsOptions from "./config/corsOptions";
-import cloudinaryConfig from "./config/cloudinary";
-import errorHandler from "./middlewares/errorHandler";
-import { logEvents, logger } from "./utils/logger";
+import connectDatabase from './config/database'
+import corsOptions from './config/corsOptions'
+import cloudinaryConfig from './config/cloudinary'
+import errorHandler from './middlewares/errorHandler'
+import { logEvents, logger } from './utils/logger'
 
-import myUserRoute from "./routes/myUserRoute";
-import myRestaurantRoute from "./routes/myRestaurantRoute";
-import restaurantRoute from "./routes/restaurantRoute";
-import orderRoute from "./routes/orderRoute";
+import myUserRoute from './routes/myUserRoute'
+import myRestaurantRoute from './routes/myRestaurantRoute'
+import restaurantRoute from './routes/restaurantRoute'
+import orderRoute from './routes/orderRoute'
 
-const app = express();
+const app = express()
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5000
 
-console.log(process.env.NODE_ENV);
+console.log(`Environnement : ${process.env.NODE_ENV || 'development'}`)
 
-connectDatabse();
+cloudinaryConfig
 
-cloudinaryConfig;
+app.use(logger)
 
-app.use(logger);
+app.use(cors(corsOptions))
 
-app.use(cors(corsOptions));
+app.use(
+  '/api/v1/order/checkout/webhook',
+  express.raw({ type: 'application/json' }),
+)
 
-app.use("/api/v1/order/checkout/webhook", express.raw({ type: "*/*" }));
+app.use(express.json())
 
-app.use(express.json());
+app.get('/health', (_req: Request, res: Response) => {
+  const isConnected = mongoose.connection.readyState === 1
 
-app.get("/health", async (req: Request, res: Response) => {
-  res.send({ message: "health OK!" });
-});
+  return res.status(isConnected ? 200 : 503).json({
+    status: isConnected ? 'ok' : 'unavailable',
+    database: isConnected ? 'connected' : 'disconnected',
+  })
+})
 
-app.use("/api/v1/my/user", myUserRoute);
-app.use("/api/v1/my/restaurant", myRestaurantRoute);
-app.use("/api/v1/restaurant", restaurantRoute);
-app.use("/api/v1/order", orderRoute);
+app.use('/api/v1/my/user', myUserRoute)
+app.use('/api/v1/my/restaurant', myRestaurantRoute)
+app.use('/api/v1/restaurant', restaurantRoute)
+app.use('/api/v1/order', orderRoute)
 
-app.use(errorHandler);
+app.use((_req, res) => {
+  res.status(404).json({
+    message: 'Route introuvable',
+  })
+})
+app.use(errorHandler)
 
-mongoose.connection.once("open", () => {
-  console.log(`Mongodb connecté: ${mongoose.connection.host}`);
-  app.listen(PORT, () => console.log(`Serveur connecté sur le port ${PORT}`));
-});
+const startServer = async () => {
+  try {
+    await connectDatabase()
 
-mongoose.connection.on("error", (err) => {
-  console.log(err);
-  logEvents(
-    `${err.no}: ${err.code}\t${err.syscall}\t${err.hostname}`,
-    "mongoErrLog.log"
-  );
-});
+    console.log(`MongoDB connecté : ${mongoose.connection.host}`)
+
+    app.listen(PORT, () => {
+      console.log(`Serveur connecté sur le port ${PORT}`)
+    })
+  } catch (error) {
+    console.error('Impossible de démarrer le serveur', error)
+    process.exit(1)
+  }
+}
+
+mongoose.connection.on('error', (err) => {
+  console.error('Erreur MongoDB :', err)
+
+  logEvents(`${err.name}: ${err.message}`, 'mongoErrLog.log')
+})
+
+startServer()

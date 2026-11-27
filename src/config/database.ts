@@ -1,16 +1,19 @@
-import mongoose from "mongoose";
+import mongoose from 'mongoose'
 
-const connectDatabse = async () => {
-  try {
-    await mongoose.connect(
-      process.env.MONGODB_CONNECTION_STRING?.replace(
-        "<password>",
-        process.env.MONGODB_PASSWORD as string
-      ) as string
-    );
-  } catch (error) {
-    console.log(error);
+const connectDatabase = async () => {
+  const connectionString = process.env.MONGODB_CONNECTION_STRING
+  const password = process.env.MONGODB_PASSWORD
+
+  if (!connectionString || !password) {
+    throw new Error('Configuration MongoDB manquante')
   }
-};
 
-export default connectDatabse;
+  const uri = connectionString.replace(
+    '<password>',
+    encodeURIComponent(password),
+  )
+
+  await mongoose.connect(uri)
+}
+
+export default connectDatabase
